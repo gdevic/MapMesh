@@ -150,6 +150,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 .sidebar-foot { margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--line); display: flex;
   justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--faint); }
+.sidebar-foot .foot-links { display: flex; gap: 14px; align-items: center; }
+.danger-link { color: var(--danger); }
+.danger-link:hover { text-decoration: underline; }
 
 /* ----------------------------------------------------------- map/overlay - */
 .maps { position: relative; flex: 1; min-width: 0; display: flex; background: #dfe5ec; }

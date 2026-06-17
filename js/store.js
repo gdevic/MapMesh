@@ -209,5 +209,16 @@
     this.autosave(); this.emit('outlines');
   };
 
+  // Wipe ALL of this app's persisted browser data (autosave, named sets,
+  // settings) so the next load starts from the clean default state.
+  Store.prototype.clearStorage = function () {
+    clearTimeout(this._saveTimer);            // cancel any pending autosave
+    try {
+      var rm = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('mapmesh.') === 0) rm.push(k); }
+      rm.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  };
+
   root.Store = Store;
 }(typeof self !== 'undefined' ? self : this));

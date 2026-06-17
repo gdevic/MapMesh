@@ -59,6 +59,12 @@
     });
     $('#btn-undo').addEventListener('click', function () { if (store.undo()) self.overlay.render(); });
     $('#open-verify').addEventListener('click', function (e) { e.preventDefault(); window.open('./tests/verify.html', '_blank'); });
+    $('#clear-storage').addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!confirm('Erase all MapMesh data saved in this browser — outlines, saved sets and settings — and restart with the default split USA / Europe view?\n\nThis cannot be undone.')) return;
+      self.store.clearStorage();
+      location.replace(location.pathname + location.search); // drop any #share hash and reload clean
+    });
   };
 
   UI.prototype.setTool = function (tool) {
