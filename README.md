@@ -7,7 +7,7 @@ area toward the poles (the classic *"the true size of…"* effect).
 Drag Greenland down to the equator and watch it shrink to its honest size; drop it on Africa and
 read off that Africa holds it ~14 times.
 
-![Greenland at its true latitude vs. re-laid at the equator](tests/greenland-true-size.png)
+![MapMesh — tracing an outline and comparing it across two map views](tests/example.png)
 
 ---
 
