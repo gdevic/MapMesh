@@ -31,13 +31,13 @@
       units: 'metric',               // 'metric' | 'imperial'
       defaultMode: 'truesize',       // new-outline default
       basemap: 'osm',
-      splitView: false,
+      splitView: true,                // default: split — USA (left) vs Europe (right)
       showHandles: true,
       showGraticuleHint: true
     };
-    this.views = {                   // per-pane saved camera
-      a: { center: [20, 0], zoom: 2 },
-      b: { center: [9, 21], zoom: 2 }  // default 'b' over Africa for comparison
+    this.views = {                   // per-pane saved camera (refined by fitBounds on a fresh start)
+      a: { center: [37.5, -96], zoom: 3.4 },   // left pane: contiguous USA
+      b: { center: [47.5, 10], zoom: 3.4 }     // right pane: Europe
     };
     this._undo = [];
     this._redo = [];

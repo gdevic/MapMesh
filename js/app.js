@@ -40,7 +40,9 @@
     // restore state: shared URL takes precedence over the browser autosave
     var fromURL = false;
     try { fromURL = store.applyFromURL(); } catch (e) {}
-    if (!fromURL) store.restoreAutosave();
+    var restored = false;
+    if (!fromURL) restored = store.restoreAutosave();
+    this._fresh = !fromURL && !restored;   // nothing configured/stored -> apply defaults below
     this.split = !!store.settings.splitView;
 
     // --- maps -------------------------------------------------------------
@@ -93,6 +95,14 @@
     this.overlay.render();
     if (fromURL) { this._restoreViews(); history.replaceState(null, '', location.pathname + location.search); }
     if (!store.outlines.length && !fromURL) this._maybeFirstRun();
+    // fresh start: once the split layout has settled, fit USA (left) / Europe (right)
+    if (this._fresh) { setTimeout(function () { self._fitDefaultViews(); }, 60); }
+  };
+
+  // Default empty-state framing: left pane fits the contiguous USA, right Europe.
+  App.prototype._fitDefaultViews = function () {
+    try { this.maps.a.fitBounds([[24.5, -125], [49.5, -66.5]], { padding: [18, 18], animate: false }); } catch (e) {}
+    try { this.maps.b.fitBounds([[34, -12], [61, 32]], { padding: [18, 18], animate: false }); } catch (e) {}
   };
 
   App.prototype._makeMap = function (id, view) {
