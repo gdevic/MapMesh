@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MapMesh — verification harness</title>
+<link rel="stylesheet" href="../vendor/leaflet/leaflet.css" />
+<style>
+  body { font: 14px -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; color: #1b2330; background: #f6f7f9; }
+  header { padding: 18px 24px; background: #fff; border-bottom: 1px solid #e3e7ee; }
+  header h1 { margin: 0 0 4px; font-size: 18px; }
+  header p { margin: 0; color: #687087; }
+  .wrap { display: grid; grid-template-columns: 1fr 460px; gap: 20px; padding: 20px 24px; align-items: start; }
+  #map { height: 540px; border-radius: 10px; border: 1px solid #e3e7ee; }
+  .results { background: #fff; border: 1px solid #e3e7ee; border-radius: 10px; overflow: hidden; }
+  .summary { padding: 12px 16px; font-weight: 700; border-bottom: 1px solid #e3e7ee; }
+  .summary.ok { background: #ecfdf3; color: #047857; }
+  .summary.bad { background: #fef2f2; color: #b91c1c; }
+  .row { display: flex; gap: 10px; padding: 9px 16px; border-bottom: 1px solid #f0f2f6; align-items: baseline; }
+  .row:last-child { border-bottom: 0; }
+  .tag { font: 700 11px monospace; padding: 2px 7px; border-radius: 5px; flex: none; }
+  .pass { background: #d1fae5; color: #065f46; } .fail { background: #fee2e2; color: #991b1b; }
+  .name { font-weight: 600; } .detail { color: #687087; font: 12px monospace; margin-left: auto; text-align: right; }
+  .legend { display: flex; gap: 16px; padding: 10px 16px; color: #687087; font-size: 12px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+  a.back { color: #2563eb; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MapMesh verification harness</h1>
+  <p>Same <code>geo.js</code> the app ships, against the bundled 110m data, plus a <b>live</b> Leaflet Web-Mercator pixel test. <a class="back" href="../index.html">← back to app</a></p>
+</header>
+<div class="wrap">
+  <div>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i style="background:#2563eb"></i>Greenland at its true latitude</span>
+      <span><i style="background:#dc2626"></i>Same Greenland re-laid at the equator</span>
+    </div>
+  </div>
+  <div class="results" id="results"><div class="summary">Running…</div></div>
+</div>
+
+<script src="../vendor/leaflet/leaflet.js"></script>
+<script src="../js/geo.js"></script>
+<script src="../js/outline.js"></script>
+<script src="../js/presets.js"></script>
+<script>
+(function () {
+  var KM2 = 1e6, rows = [], pass = 0, fail = 0;
+  function check(name, ok, detail) { rows.push({ name: name, ok: ok, detail: detail || '' }); ok ? pass++ : fail++; }
+  function near(a, b, rel) { return Math.abs(a - b) <= rel * Math.abs(b); }
+  function shoelace(pts) { var s = 0, n = pts.length; for (var i = 0; i < n; i++) { var a = pts[i], b = pts[(i + 1) % n]; s += a.x * b.y - b.x * a.y; } return Math.abs(s) / 2; }
+  function outerRing(f) {
+    var g = f.geometry, c;
+    if (g.type === 'Polygon') c = g.coordinates[0];
+    else { var best = null, bl = -1; g.coordinates.forEach(function (p) { if (p[0].length > bl) { bl = p[0].length; best = p[0]; } }); c = best; }
+    return c.map(function (p) { return { lat: p[1], lng: p[0] }; });
+  }
+  function featureArea(f) {
+    var g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates, a = 0;
+    polys.forEach(function (poly) { a += Geo.geodesicArea(poly[0].map(function (c) { return { lat: c[1], lng: c[0] }; }));
+      for (var h = 1; h < poly.length; h++) a -= Geo.geodesicArea(poly[h].map(function (c) { return { lat: c[1], lng: c[0] }; })); });
+    return a;
+  }
+  function centroidLL(r) { var lat = 0, lng = 0; r.forEach(function (p) { lat += p.lat; lng += p.lng; }); return { lat: lat / r.length, lng: lng / r.length }; }
+
+  var map = L.map('map', { zoomControl: true, attributionControl: false }).setView([40, -20], 2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd' }).addTo(map);
+
+  fetch('../data/countries-110m.json').then(function (r) { return r.json(); }).then(function (data) {
+    var byName = function (n) { return data.features.find(function (f) { return f.properties.name === n; }); };
+
+    // 1. graticule closed-form
+    function box(a, b) { return [{ lat: a, lng: 0 }, { lat: a, lng: 10 }, { lat: b, lng: 10 }, { lat: b, lng: 0 }]; }
+    function exact(a, b) { return Geo.R * Geo.R * Geo.toRad(10) * (Math.sin(Geo.toRad(b)) - Math.sin(Geo.toRad(a))); }
+    check('Area method vs exact graticule (0–10°)', near(Geo.geodesicArea(box(0, 10)), exact(0, 10), 1e-9),
+          (Geo.geodesicArea(box(0, 10)) / KM2).toFixed(0) + ' km²');
+    check('Area method vs exact graticule (50–60°N)', near(Geo.geodesicArea(box(50, 60)), exact(50, 60), 1e-9), 'exact match');
+
+    // 2. Greenland & Africa published
+    var greenland = byName('Greenland');
+    var grArea = featureArea(greenland);
+    check('Greenland true area ≈ 2.166M km² (±10%, 110m)', near(grArea, 2166086 * KM2, 0.10), (grArea / KM2).toLocaleString() + ' km²');
+    var afr = data.features.filter(function (f) { return f.properties.continent === 'Africa'; });
+    var afArea = afr.reduce(function (s, f) { return s + featureArea(f); }, 0);
+    check('Africa true area ≈ 30.37M km² (±8%)', near(afArea, 30370000 * KM2, 0.08), (afArea / KM2).toLocaleString() + ' km²');
+    check('Africa ÷ Greenland ≈ 14×', Math.abs(afArea / grArea - 14) <= 1.5, (afArea / grArea).toFixed(2) + '×');
+
+    // 3. equal-area remap keeps area at any latitude
+    var ring = outerRing(greenland), c0 = centroidLL(ring);
+    var metres = ring.map(function (p) { return Geo.laeaForward(c0, p); });
+    var trueA = Geo.geodesicArea(ring);
+    var eq = metres.map(function (m) { return Geo.laeaInverse({ lat: 0, lng: 0 }, m); });
+    check('Equal-area remap to equator preserves area (±0.5%)', near(Geo.geodesicArea(eq), trueA, 0.005),
+          'Δ ' + ((Geo.geodesicArea(eq) / trueA - 1) * 100).toFixed(2) + '%');
+
+    // 4. LIVE Leaflet Web-Mercator pixel test
+    function ringsOf(f) { var g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates, out = [];
+      polys.forEach(function (poly) { poly.forEach(function (rg, i) { out.push({ latlngs: rg.map(function (c) { return { lat: c[1], lng: c[0] }; }), hole: i > 0 }); }); }); return out; }
+    var o = Outline.fromRings(ringsOf(greenland), { name: 'Greenland' });
+    var Z = 3;
+    function pxArea(outline) { return shoelace(outline.boundaryLatLngs().map(function (p) { return map.project(L.latLng(p.lat, p.lng), Z); })); }
+    // native
+    var nativeAnchor = { lat: o.anchor.lat, lng: o.anchor.lng };
+    var pxNative = pxArea(o);
+    var latsNative = o.boundaryLatLngs().map(function (p) { return Math.abs(p.lat); });
+    // re-lay at equator
+    o.setAnchor({ lat: 0, lng: o.anchor.lng });
+    var pxEq = pxArea(o);
+    var shrink = pxNative / pxEq;
+    var secC = Geo.mercatorAreaScale(nativeAnchor.lat), secMax = Geo.mercatorAreaScale(Math.max.apply(null, latsNative));
+    check('On Mercator, Greenland shrinks dragging to equator', shrink > 8, shrink.toFixed(1) + '× smaller');
+    check('Shrink bracketed by sec²(centroid)..sec²(maxLat)', shrink >= secC * 0.9 && shrink <= secMax,
+          shrink.toFixed(1) + ' ∈ [' + secC.toFixed(1) + ', ' + secMax.toFixed(1) + ']');
+    check('Reported true area unchanged after remap (±0.5%)', near(o.intrinsicArea(), trueA, 0.005),
+          (o.intrinsicArea() / KM2).toFixed(0) + ' km²');
+
+    // 5. ROTATION — a rigid isometry: real area & perimeter unchanged, exact round-trip.
+    (function () {
+      var ro = Outline.fromRings(ringsOf(greenland), { name: 'Greenland' });
+      var ar0 = ro.intrinsicArea(), pe0 = ro.perimeter();
+      ro.rotation = 137.5;  // screen-only rotation must not change measurements
+      check('Rotation keeps real area (137°)', near(ro.intrinsicArea(), ar0, 1e-9), (ro.intrinsicArea() / KM2).toFixed(0) + ' km²');
+      check('Rotation keeps perimeter', near(ro.perimeter(), pe0, 1e-9), (ro.perimeter() / 1000).toFixed(0) + ' km');
+      var rotp = function (p, c, deg) { var a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), dx = p[0] - c[0], dy = p[1] - c[1]; return [c[0] + dx * cs - dy * sn, c[1] + dx * sn + dy * cs]; };
+      var pm = ro.shapeMetres, cm = Geo.planarCentroid(pm);
+      check('Rotation is rigid (planar area preserved)', near(Geo.planarArea(pm.map(function (p) { return rotp(p, cm, 50); })), Geo.planarArea(pm), 1e-9), 'area equal');
+      var mr = 0; for (var i = 0; i < pm.length; i++) { var b = rotp(rotp(pm[i], cm, 50), cm, -50); mr = Math.max(mr, Math.hypot(b[0] - pm[i][0], b[1] - pm[i][1])); }
+      check('Rotate θ then −θ returns to origin', mr < 1e-6, 'max ' + mr.toExponential(1) + ' m');
+    })();
+
+    // draw both for a visual check
+    o.setAnchor(nativeAnchor);
+    L.polygon(o.boundaryLatLngs().map(function (p) { return [p.lat, p.lng]; }), { color: '#2563eb', weight: 2, fillOpacity: 0.18 }).addTo(map);
+    o.setAnchor({ lat: 0, lng: -20 });
+    L.polygon(o.boundaryLatLngs().map(function (p) { return [p.lat, p.lng]; }), { color: '#dc2626', weight: 2, fillOpacity: 0.18 }).addTo(map);
+
+    render();
+  }).catch(function (e) { document.getElementById('results').innerHTML = '<div class="summary bad">Error: ' + e.message + '</div>'; });
+
+  function render() {
+    var html = '<div class="summary ' + (fail ? 'bad' : 'ok') + '">' + pass + ' passed, ' + fail + ' failed</div>';
+    rows.forEach(function (r) {
+      html += '<div class="row"><span class="tag ' + (r.ok ? 'pass' : 'fail') + '">' + (r.ok ? 'PASS' : 'FAIL') + '</span>' +
+              '<span class="name">' + r.name + '</span><span class="detail">' + r.detail + '</span></div>';
+    });
+    document.getElementById('results').innerHTML = html;
+  }
+})();
+</script>
+</body>
+</html>
