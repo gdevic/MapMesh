@@ -1,9 +1,10 @@
 /* =============================================================================
  * presets.js — Country preset outlines.
  *
- * DATA. Bundled offline: Natural Earth 1:110m Admin-0 Countries (public domain),
- * stripped to {name,iso,continent,pop} + geometry and rounded to 1e-3°, ~200 KB
- * (data/countries-110m.json). Every country works with zero network.
+ * DATA. Bundled offline: Natural Earth 1:110m Admin-0 Countries (public domain)
+ * augmented with 37 micro-states from 1:50m, stripped to {name,iso,continent,pop}
+ * + geometry and rounded to 1e-3°, ~225 KB (data/countries-110m.json). US states
+ * load from 1:50m Admin-1 (data/us-states-50m.json). Both work with zero network.
  *
  * HIGH-RES ON DEMAND. When the user asks for detail we fetch a higher-resolution
  * Natural Earth admin-0 file and swap in just the requested country's geometry:

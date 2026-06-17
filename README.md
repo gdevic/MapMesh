@@ -33,16 +33,17 @@ What needs the network and what doesn't:
 
 | Works fully offline | Needs network |
 | --- | --- |
-| App shell, drawing, editing, all geometry/area math, 110m country presets, save/load, JSON export/import, share-URL encode/decode | Map **tiles** (inherent to a slippy map), and the **optional** high-resolution country geometry |
+| App shell, drawing, editing, all geometry/area math, bundled country & US-state presets, save/load, JSON export/import, share-URL encode/decode | Map **tiles** (inherent to a slippy map), **place search**, and the **optional** high-resolution country geometry |
 
-Use the **No basemap** option (basemap menu) for a fully-offline blank canvas with a graticule.
+Use the **No basemap** option (each map's **Layers** control, top-right) for a fully-offline blank
+canvas with a graticule.
 
 ### Verify the math
 
 The entire app rests on the area/remap math being correct, so it ships with two harnesses:
 
 ```bash
-node tests/geo.test.mjs          # headless, 14 checks, exits non-zero on failure
+node tests/geo.test.mjs          # headless, 20 checks, exits non-zero on failure
 ```
 …and an in-browser one at **`tests/verify.html`** (linked from the sidebar footer) that also
 exercises the live Leaflet Web-Mercator pixel projection. Both are described under
@@ -66,10 +67,10 @@ js/
   overlay.js            # the SVG overlay: per-frame projection, the 3 drawing tools, editing, dragging
   presets.js            # country presets: bundled 110m + on-demand hi-res, multi-ring
   ui.js                 # all panels & modals (layers, inspector, compare, presets, share, files, help)
-  app.js                # bootstrap & glue: maps, basemaps, graticule, keyboard, HUD, split view, restore
+  app.js                # bootstrap & glue: maps, base maps, per-map search/layers, graticule, keyboard, HUD, split view
 data/
   countries-110m.json   # bundled Natural Earth countries (110m + 50m micro-states), ~225 KB
-  us-states-50m.json    # bundled Natural Earth 1:50m US states + DC (public domain), ~200 KB
+  us-states-50m.json    # bundled Natural Earth 1:50m US states + DC (public domain), ~205 KB
 vendor/
   leaflet/              # Leaflet 1.9.4 (js, css, marker/layers images) — vendored
   lz-string/            # lz-string 1.5.0 — vendored (share-URL compression)
@@ -100,28 +101,32 @@ dies on the area/remap math, that math has zero dependencies and is unit-tested 
 **Map tiles.** Each map has its own **Layers** control (top-right) to switch base map independently:
 **OpenStreetMap** (standard Mapnik — vivid, Google-roadmap-like colours; **the default**), **Streets**
 (Carto Voyager, OSM data — soft), **Satellite** (Esri World Imagery), **Light** (Carto Positron),
-**Dark**, and **No basemap** (offline graticule). The toolbar base-map button sets
-both panes at once. Attribution is shown per the tile provider's terms. Edit `BASEMAPS` at the top of
-`js/app.js` to add/swap styles.
+**Dark**, and **No basemap** (offline graticule) — so the left and right maps can show different base
+maps. Attribution is shown per the tile provider's terms. Edit `BASEMAPS` at the top of `js/app.js` to
+add/swap styles.
 
 **Place search.** Each map has a **Search** box (top-left) backed by the **Nominatim** OpenStreetMap
 geocoder (`nominatim.openstreetmap.org`, no key). Type ≥3 characters for live suggestions; pick one to
 fly the map there. It degrades silently if offline/blocked. Nominatim's usage policy asks for light,
 non-bulk use — fine for interactive search; swap the endpoint in `App.geocode` if you self-host.
 
-**Country data.**
-- **Bundled, offline:** Natural Earth **1:110m** Admin-0 Countries (public domain, 177 features),
+**Country & US-state data.** Two bundled datasets, both public-domain Natural Earth, so the app is
+complete with **zero network**:
+
+- **Countries** (the **Country** button): Natural Earth **1:110m** Admin-0 Countries (177 features),
   augmented with **37 sovereign micro-states merged in from the 1:50m** set (Monaco, Vatican, San
-  Marino, Singapore, Maldives, …) that 110m omits — **214 presets total**. Trimmed to
-  `{name, iso, continent, pop}` + geometry and rounded to 1e-3° → `data/countries-110m.json`
-  (~225 KB). This is what every preset uses by default, so the app is complete with zero network.
-- **High-res on demand** (inspector → *Detail ↑*): higher-resolution Natural Earth admin-0 geometry
-  for a single country, fetched only when asked:
+  Marino, Singapore, Maldives, …) that 110m omits — **214 country presets total**. Trimmed to
+  `{name, iso, continent, pop}` + geometry and rounded to 1e-3° → `data/countries-110m.json` (~225 KB).
+- **US states** (the **States** button): Natural Earth **1:50m** Admin-1 States/Provinces, filtered to
+  the **50 states + District of Columbia** (51 features) → `data/us-states-50m.json` (~205 KB).
+- **High-res on demand — countries only** (inspector → *Detail ↑*): higher-resolution Natural Earth
+  admin-0 geometry for a single country, fetched only when asked:
   - **50m** ("Detailed") via the jsDelivr CDN mirror of `martynafford/natural-earth-geojson`
     (~4.7 MB, cached in memory for the session),
   - **10m** ("Max") via `raw.githubusercontent.com` (~23 MB; opt-in because it's large).
-  If the fetch fails, times out, or you're offline, MapMesh **keeps the bundled 110m outline** and
-  shows a toast — it never blanks out or fakes detail.
+
+  If the fetch fails, times out, or you're offline, MapMesh **keeps the bundled outline** and shows a
+  toast — it never blanks out or fakes detail. (US-state presets are already 50m, with no hi-res step.)
 
 ---
 
@@ -221,7 +226,7 @@ honest; that cost is bounded by vertex count and only runs while a fixed-pixel o
 
 ### 6. The verification harness
 
-`tests/geo.test.mjs` (14 checks) and `tests/verify.html` (9 checks + live pixel test) assert, against
+`tests/geo.test.mjs` (20 checks) and `tests/verify.html` (13 checks + live pixel test) assert, against
 the bundled 110m data:
 
 - the area method matches an **exact closed-form graticule** area to 1e-9 (method proof, independent
@@ -234,7 +239,9 @@ the bundled 110m data:
 - on a live Leaflet map, **Greenland's footprint shrinks ~16× dragging from its true latitude to the
   equator**, correctly bracketed by `sec²(centroidLat)` and `sec²(maxLat)` (the spread is real:
   Mercator's area scale is convex, so a shape spanning 60–84°N inflates more than `sec²` at its
-  centroid alone).
+  centroid alone);
+- **rotation is a rigid isometry** — a rotated outline reports the same real area & perimeter, and
+  rotating by θ then −θ returns to the original to ~1e-10 m.
 
 ---
 
@@ -253,16 +260,19 @@ the bundled 110m data:
   **per-outline** or global **True-size / Fixed-pixel** mode; polygon↔spline toggle.
 - **Country presets** for every country (bundled 110m, hi-res on demand) and **US state presets**
   (all 50 states + DC, bundled 50m) — added from the **Country** and **States** toolbar buttons with
-  identical behaviour. All are honest **multi-ring** shapes (archipelagos and holes preserved, so
-  areas don't lie).
+  identical behaviour, **locked by default** (drag and compare freely; unlock to edit vertices). All
+  are honest **multi-ring** shapes (archipelagos and holes preserved, so areas don't lie).
 - **Measurements**: real-world area, perimeter/edge length, equivalent-square side, compactness
   (Polsby–Popper), centroid, vertex count; plus a **comparison** panel — *"B holds A N times"*, area
   split bar, perimeter ratio, linear-scale (√area) ratio. **Metric/Imperial** toggle with adaptive
   units.
 - **Persistence & sharing**, no backend: autosave + named sets in LocalStorage, JSON **export/import**,
-  and a **share URL** with the full state lz-string-compressed into the hash.
+  and a **share URL** with the full state lz-string-compressed into the hash. A **Clear data** link
+  (sidebar footer) wipes all browser storage and restarts from the clean default state.
 - **Per-map controls**: each map (left and right) has its own **place Search** (Nominatim geocoder)
-  and **Layers** switcher (Streets / Satellite / Light / Dark / None), set independently per pane.
+  and **Layers** switcher (OpenStreetMap / Streets / Satellite / Light / Dark / No basemap), set
+  independently per pane. On a fresh start the app opens in **split view** with the left map fit to the
+  USA and the right to Europe.
 - **Rename** any outline from the inspector or by **double-clicking its name** in the layer panel.
 - **Design niceties**: real toolbar, layer panel with live areas, inspector, empty state, toasts,
   HUD (cursor lat/lng + scale), graticule, and keyboard shortcuts
