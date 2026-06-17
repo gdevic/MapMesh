@@ -2,7 +2,7 @@
  * ui.js — All panel/modal DOM: layers, inspector, comparison, presets, share,
  * files, basemap, help. Subscribes to the store and re-renders; pushes user
  * edits back into the store/overlay. The `app` object provides map-level hooks
- * (toast, centerOn, basemaps, split). No geometry math lives here.
+ * (toast, centerOn, split). No geometry math lives here.
  * ===========================================================================*/
 (function (root) {
   'use strict';
@@ -49,7 +49,6 @@
     $('#btn-presets').addEventListener('click', function () { self.openPresets(); });
     $('#btn-states').addEventListener('click', function () { self.openStates(); });
     $('#btn-split').addEventListener('click', function () { self.app.toggleSplit(); self.syncToolbar(); });
-    $('#btn-basemap').addEventListener('click', function () { self.openBasemap(); });
     $('#btn-share').addEventListener('click', function () { self.openShare(); });
     $('#btn-menu').addEventListener('click', function () { self.openMenu(); });
     $('#btn-help').addEventListener('click', function () { self.openHelp(); });
@@ -417,13 +416,14 @@
   UI.prototype.addPreset = function (entry) {
     var store = this.store, n = store.outlines.length, isStates = this._collection === 'states';
     var opts = { mode: store.settings.defaultMode, paneId: this.app.activePane(),
+      locked: true,   // presets are locked by default: drag/compare freely, no accidental vertex edits
       style: { stroke: Outline.nextColor(n), fill: Outline.nextColor(n), strokeWidth: 2, fillAlpha: 0.28 } };
     var o = isStates ? this.presets.stateToOutline(entry, opts) : this.presets.toOutline(entry, opts);
     store.add(o);
     this.app.centerOnOutline(o);
     this.overlay.render();
     this.closeModals();
-    this.app.toast('Added ' + entry.name + ' — drag it to compare', '');
+    this.app.toast('Added ' + entry.name + ' (locked) — drag to compare; unlock to edit points', '');
   };
 
   UI.prototype.openShare = function () {
@@ -469,18 +469,6 @@
       catch (e) { self.app.toast('Import failed: ' + e.message, 'err'); }
     };
     reader.readAsText(file);
-  };
-
-  UI.prototype.openBasemap = function () {
-    var self = this, body = $('#basemap-body'), maps = this.app.basemaps(), cur = this.store.settings.basemap;
-    body.innerHTML = '';
-    Object.keys(maps).forEach(function (key) {
-      var m = maps[key], div = document.createElement('div');
-      div.className = 'basemap-opt' + (key === cur ? ' sel' : '');
-      div.innerHTML = '<span class="sw" style="' + (m.swatch || '') + '"></span><div><b>' + esc(m.name) + '</b><br><small class="muted">' + esc(m.note || '') + '</small></div>';
-      div.addEventListener('click', function () { self.app.setBasemap(key); self.openBasemap(); });
-      body.appendChild(div);
-    });
   };
 
   UI.prototype.openHelp = function () {
@@ -541,7 +529,8 @@
       '<h4>Maps</h4><p>Each map has its own <b>Search</b> box (top-left, place geocoding) and <b>Layers</b> switcher (top-right) for <b>OpenStreetMap</b>, <b>Streets</b> or <b>Satellite</b> — set independently for the left and right views. <b>Rename</b> an outline from the inspector or by double-clicking its name in the Outlines panel.</p>' +
       '<h4>Save &amp; share</h4><p>Everything autosaves to your browser. Save named sets, export/import <code>.json</code>, or copy a <b>Share</b> link with the whole state compressed into the URL (no server).</p>' +
       '<div class="kb"><kbd>L</kbd><span>Lock / unlock the selected outline — hides its handles so you can drag the whole shape without snagging a vertex</span><kbd>Ctrl/⌘ Z</kbd><span>Undo</span><kbd>Del</kbd><span>Delete selected</span><kbd>Esc</kbd><span>Cancel drawing / close dialog</span></div>' +
-      '<p class="muted" style="margin-top:14px">Area uses geodesic spherical-excess math, not the wrong shoelace-on-lat/lng. <a href="./tests/verify.html" target="_blank">Open the verification harness ↗</a></p>';
+      '<p class="muted" style="margin-top:14px">Area uses geodesic spherical-excess math, not the wrong shoelace-on-lat/lng. <a href="./tests/verify.html" target="_blank">Open the verification harness ↗</a></p>' +
+      '<p class="muted">Open source at <a href="https://github.com/gdevic/MapMesh" target="_blank" rel="noopener">github.com/gdevic/MapMesh ↗</a> · live demo at <a href="https://baltazarstudios.com/experiments/MapMesh/" target="_blank" rel="noopener">baltazarstudios.com ↗</a></p>';
   }
 
   root.UI = UI;

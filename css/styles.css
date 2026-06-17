@@ -250,11 +250,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .menu-row { display: flex; gap: 8px; }
 .saved-list li .del { margin-left: auto; }
 
-.basemap-opt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--r-sm); cursor: pointer; }
-.basemap-opt:hover { background: var(--panel-2); }
-.basemap-opt.sel { background: var(--accent-soft); }
-.basemap-opt .sw { width: 34px; height: 24px; border-radius: 5px; border: 1px solid var(--line); background-size: cover; }
-
 .help h4 { margin: 16px 0 6px; font-size: 13px; }
 .help p, .help li { color: var(--ink); }
 .help .kb { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 8px 0; align-items: center; }

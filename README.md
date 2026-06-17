@@ -1,5 +1,7 @@
 # MapMesh — true-size area explorer
 
+**▶ [Live demo](https://baltazarstudios.com/experiments/MapMesh/)** &nbsp;·&nbsp; **[Source on GitHub](https://github.com/gdevic/MapMesh)**
+
 Trace outlines on a world map, **detach** them from their source location, and overlay them
 anywhere to compare real-world sizes — correcting for the way the Mercator projection inflates
 area toward the poles (the classic *"the true size of…"* effect).
@@ -13,7 +15,9 @@ read off that Africa holds it ~14 times.
 
 ## Run it
 
-No build step, no backend. Any static file server works.
+Try it live (no install): **https://baltazarstudios.com/experiments/MapMesh/**
+
+To run it yourself — no build step, no backend. Any static file server works.
 
 ```bash
 # from the project root

@@ -114,9 +114,8 @@
   };
 
   // --- basemaps & graticule ------------------------------------------------
-  App.prototype.basemaps = function () { return BASEMAPS; };
-  // Set the base map for ONE pane (each map can show Streets/Satellite/etc.
-  // independently — driven by the per-map Layers control).
+  // Each map shows its base map independently via the per-map Layers control
+  // (top-right of each pane); there is no global "both panes" setter.
   App.prototype.setPaneBasemap = function (paneId, key, silent) {
     var def = BASEMAPS[key]; if (!def) { key = 'osm'; def = BASEMAPS[key]; }
     var map = this.maps[paneId]; if (!map) return;
@@ -131,12 +130,6 @@
     this.store.settings.paneBasemap = { a: this.paneBasemap.a, b: this.paneBasemap.b };
     if (this._layersCtl[paneId] && this._layersCtl[paneId].refresh) this._layersCtl[paneId].refresh();
     if (!silent) this.store.persistSettings();
-  };
-  // Global setter (toolbar base-map button) — applies to both panes.
-  App.prototype.setBasemap = function (key, silent) {
-    this.setPaneBasemap('a', key, true); this.setPaneBasemap('b', key, true);
-    this.store.settings.basemap = key;
-    if (!silent) { this.store.persistSettings(); this.ui && this.ui.syncToolbar(); }
   };
   App.prototype._setGraticule = function (id, on) {
     var map = this.maps[id];
@@ -228,8 +221,6 @@
     var self = this;
     return {
       toast: function (m, k) { self.toast(m, k); },
-      basemaps: function () { return BASEMAPS; },
-      setBasemap: function (k) { self.setBasemap(k); },
       toggleSplit: function () { self.toggleSplit(); },
       isSplit: function () { return self.split; },
       activePane: function () { return self.split ? self.lastPane : 'a'; },
