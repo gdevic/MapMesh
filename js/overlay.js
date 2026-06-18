@@ -89,14 +89,21 @@
     return { dx: r.left - svgRect.left, dy: r.top - svgRect.top, r: r };
   };
   // lat/lng (on a given pane) -> overlay pixel coords
-  Overlay.prototype.project = function (latlng, paneId, ctx) {
+  Overlay.prototype.project = function (latlng, paneId, ctx, refLng) {
     ctx = ctx || this._ctx();
     if (!(paneId in this.panes)) paneId = this._anyPane();
     var pane = this.panes[paneId], off = ctx.off[paneId];
     if (!pane || !off) return { x: 0, y: 0 };       // no panes wired yet
-    var pt = pane.map.latLngToContainerPoint(L.latLng(latlng.lat, latlng.lng));
+    // Unwrap longitude to the world copy nearest `ref` (an outline's anchor, or
+    // the view centre) so a shape crossing the ±180° antimeridian projects
+    // contiguously instead of smearing across the map (laeaInverse wraps to ±180).
+    var ref = (refLng != null) ? refLng : off.refLng, lng = latlng.lng;
+    if (ref != null) lng -= 360 * Math.round((lng - ref) / 360);
+    var pt = pane.map.latLngToContainerPoint(L.latLng(latlng.lat, lng));
     return { x: pt.x + off.dx, y: pt.y + off.dy };
   };
+  // Bring `lng` into the world copy nearest `ref` (±360k).
+  function unwrapLng(lng, ref) { return (ref == null) ? lng : lng - 360 * Math.round((lng - ref) / 360); }
   // overlay pixel coords -> lat/lng through a SPECIFIC pane (no per-point pane
   // pick). Used to keep a fixed-pixel outline coherent with its anchor's pane
   // even when its vertices straddle the split-view divider.
@@ -134,7 +141,13 @@
   Overlay.prototype._anyPane = function () { return Object.keys(this.panes)[0]; };
   Overlay.prototype._ctx = function () {
     var svgRect = this._svgRect(), off = {}, self = this;
-    Object.keys(this.panes).forEach(function (id) { off[id] = self._paneOffset(id, svgRect); });
+    Object.keys(this.panes).forEach(function (id) {
+      off[id] = self._paneOffset(id, svgRect);
+      if (off[id]) {                       // unwrapped longitude at the view centre (antimeridian ref)
+        var m = self.panes[id].map;
+        off[id].refLng = m.containerPointToLatLng(m.getSize().divideBy(2)).lng;
+      }
+    });
     return { svgRect: svgRect, off: off };
   };
   Overlay.prototype._evtPoint = function (e, svgRect) {
@@ -211,22 +224,27 @@
   // PRIMARY ring's control points (for edit handles) and o._screenRings.
   Overlay.prototype._screenBoundary = function (o, ctx) {
     var self = this, pane = o.paneId in this.panes ? o.paneId : this._anyPane();
+    var poff = ctx.off[pane];
+    // This outline's reference longitude: its anchor, unwrapped into the world
+    // copy nearest the current view. Projecting every vertex relative to oRef
+    // keeps a shape crossing the ±180° antimeridian contiguous (no smear).
+    var oRef = poff ? unwrapLng(o.anchor.lng, poff.refLng) : o.anchor.lng;
     var rings;
     if (o.mode === 'fixedpixel') {
       // pixels are the invariant. Lazily capture pixel offsets (per ring) from
       // the anchor's screen point the first time we see this outline.
-      var anchorPx = this.project(o.anchor, pane, ctx);
+      var anchorPx = this.project(o.anchor, pane, ctx, oRef);
       var ringCount = 1 + o.extraRings.length;
       if (!o._pixelRings || o._pixelRings.length !== ringCount || o._pixelRings[0].length !== o.shapeMetres.length) {
         var allCtrlLL = [o.controlLatLngs()].concat(o.extraRings.map(function (r) {
           return r.m.map(function (m) { return Geo.laeaInverse(o.anchor, m); });
         }));
         o._pixelRings = allCtrlLL.map(function (ringLL) {
-          return ringLL.map(function (p) { var sp = self.project(p, pane, ctx); return [sp.x - anchorPx.x, sp.y - anchorPx.y]; });
+          return ringLL.map(function (p) { var sp = self.project(p, pane, ctx, oRef); return [sp.x - anchorPx.x, sp.y - anchorPx.y]; });
         });
       }
-      var screenRings = o._pixelRings.map(function (off) {
-        return off.map(function (d) { return { x: anchorPx.x + d[0], y: anchorPx.y + d[1] }; });
+      var screenRings = o._pixelRings.map(function (poffsets) {
+        return poffsets.map(function (d) { return { x: anchorPx.x + d[0], y: anchorPx.y + d[1] }; });
       });
       // sync model truth from the frozen pixels so reported area tracks lat/zoom.
       // Unproject through the anchor's OWN pane (not a per-point pane pick) so a
@@ -243,11 +261,11 @@
     } else {
       // true-size: project the (densified) metre rings through the live map.
       var a = o.anchor;
-      o._screenCtrl = o.shapeMetres.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx); });
+      o._screenCtrl = o.shapeMetres.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx, oRef); });
       var bm = o.boundaryMetres();
-      var primPts = (bm === o.shapeMetres) ? o._screenCtrl : bm.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx); });
+      var primPts = (bm === o.shapeMetres) ? o._screenCtrl : bm.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx, oRef); });
       rings = [{ pts: primPts, hole: false }].concat(o.extraRings.map(function (r) {
-        return { pts: r.m.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx); }), hole: r.hole };
+        return { pts: r.m.map(function (m) { return self.project(Geo.laeaInverse(a, m), pane, ctx, oRef); }), hole: r.hole };
       }));
     }
     // Apply display rotation about the anchor's screen point. Done in screen
@@ -255,7 +273,7 @@
     // (computed from the unrotated geometry) stay constant — rotating a shape
     // doesn't change its size. Editing un-rotates first (see _dragMove).
     if (o.rotation) {
-      var rot = rotateAbout(this.project(o.anchor, pane, ctx), o.rotation);
+      var rot = rotateAbout(this.project(o.anchor, pane, ctx, oRef), o.rotation);
       o._screenCtrl = o._screenCtrl.map(rot);
       for (var ri = 0; ri < rings.length; ri++) rings[ri].pts = rings[ri].pts.map(rot);
     }

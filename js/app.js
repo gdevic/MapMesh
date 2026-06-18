@@ -232,8 +232,10 @@
   App.prototype.centerOnOutline = function (o) {
     var pane = (o.paneId in this.panes) ? o.paneId : 'a';
     if (this.split && pane === 'b') this.lastPane = 'b';
-    var map = this.maps[pane];
-    var lls = o.boundaryLatLngs().map(function (p) { return L.latLng(p.lat, p.lng); });
+    var map = this.maps[pane], aLng = o.anchor.lng;
+    // unwrap each vertex into the anchor's world copy so an antimeridian-crossing
+    // outline yields a tight bounds instead of spanning the whole globe
+    var lls = o.boundaryLatLngs().map(function (p) { return L.latLng(p.lat, p.lng - 360 * Math.round((p.lng - aLng) / 360)); });
     if (!lls.length) return;
     try { map.fitBounds(L.latLngBounds(lls).pad(0.25), { animate: true, maxZoom: 9 }); } catch (e) {}
   };
